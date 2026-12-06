@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     // File validation
     const allowedVideoTypes = ["video/mp4", "video/webm", "video/quicktime"];
     const allowedPdfTypes = ["application/pdf"];
-    const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
+    const allowedImageTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/avif"];
 
     const isVideo = allowedVideoTypes.includes(contentType);
     const isPdf = allowedPdfTypes.includes(contentType);

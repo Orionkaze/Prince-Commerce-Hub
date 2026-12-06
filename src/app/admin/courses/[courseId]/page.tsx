@@ -48,6 +48,8 @@ function CourseEditorContent({
   const [editingLecture, setEditingLecture] = useState<LectureRecord | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
   const [isExtractingMeta, setIsExtractingMeta] = useState<boolean>(false);
+  const [isUploadingThumbnail, setIsUploadingThumbnail] = useState<boolean>(false);
+  const [thumbnailError, setThumbnailError] = useState<string | null>(null);
   const [lectureForm, setLectureForm] = useState({
     title: "",
     chapter: "",
@@ -99,6 +101,8 @@ function CourseEditorContent({
   const handleOpenNewLecture = () => {
     setEditingLecture(null);
     setThumbnailPreview(null);
+    setThumbnailError(null);
+    setIsUploadingThumbnail(false);
     setLectureForm({
       title: "",
       chapter: "",
@@ -116,6 +120,8 @@ function CourseEditorContent({
     setEditingLecture(lecture);
     const existingThumb = lecture.thumbnail_object_key || lecture.thumbnail_key || null;
     setThumbnailPreview(getThumbnailUrl(existingThumb));
+    setThumbnailError(null);
+    setIsUploadingThumbnail(false);
     setLectureForm({
       title: lecture.title,
       chapter: lecture.chapter || "",
@@ -179,6 +185,88 @@ function CourseEditorContent({
       console.warn("Could not auto-upload video frame thumbnail:", err);
     } finally {
       setIsExtractingMeta(false);
+    }
+  };
+
+  // Upload Custom Thumbnail (Presigned R2 direct upload with server proxy fallback)
+  const handleCustomThumbnailChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+
+    const previousKey = lectureForm.thumbnail_object_key;
+    const objectUrl = URL.createObjectURL(f);
+    setThumbnailPreview(objectUrl);
+    setThumbnailError(null);
+    setIsUploadingThumbnail(true);
+
+    try {
+      let uploadedKey: string | null = null;
+      const contentType = f.type || "image/jpeg";
+
+      // 1. Try direct presigned R2 upload first (avoids 4.5MB serverless payload limits)
+      try {
+        const presignRes = await fetch("/api/upload/presigned-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: f.name,
+            contentType,
+            fileCategory: "thumbnail",
+            courseId,
+            lectureId: editingLecture?.id || "temp-lecture",
+          }),
+        });
+
+        if (presignRes.ok) {
+          const presignData = await presignRes.json();
+          if (presignData.uploadUrl && presignData.key) {
+            const putRes = await fetch(presignData.uploadUrl, {
+              method: "PUT",
+              headers: { "Content-Type": contentType },
+              body: f,
+            });
+            if (putRes.ok) {
+              uploadedKey = presignData.key;
+            }
+          }
+        }
+      } catch {
+        // Direct R2 PUT failed (likely CORS); fall back to server proxy below
+      }
+
+      // 2. Fallback to server proxy upload if direct R2 upload did not succeed
+      if (!uploadedKey) {
+        const formData = new FormData();
+        formData.append("file", f);
+        formData.append("fileCategory", "thumbnail");
+        if (courseId) formData.append("courseId", courseId);
+        if (editingLecture?.id) formData.append("lectureId", editingLecture.id);
+
+        const proxyRes = await fetch("/api/upload/proxy", {
+          method: "POST",
+          body: formData,
+        });
+
+        const proxyData = await proxyRes.json().catch(() => ({}));
+        if (!proxyRes.ok || !proxyData.key) {
+          throw new Error(proxyData.error || "Thumbnail upload failed. Please try a smaller JPG/PNG image.");
+        }
+        uploadedKey = proxyData.key;
+      }
+
+      if (uploadedKey) {
+        setLectureForm((prev) => ({
+          ...prev,
+          thumbnail_object_key: uploadedKey,
+        }));
+      }
+    } catch (err: any) {
+      console.error("Failed to upload custom thumbnail:", err);
+      setThumbnailError(err?.message || "Failed to upload custom thumbnail.");
+      setThumbnailPreview(getThumbnailUrl(previousKey));
+    } finally {
+      setIsUploadingThumbnail(false);
     }
   };
 
@@ -941,46 +1029,27 @@ function CourseEditorContent({
                       <span className="text-gray-400">(extracted automatically from video)</span>
                     </p>
 
-                    <div className="pt-1">
-                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#5B32D6] hover:text-[#4B23C2] cursor-pointer">
-                        <ImageIcon className="w-3 h-3" />
-                        <span>Change / Upload Custom Thumbnail</span>
+                    <div className="pt-1 space-y-1.5">
+                      <label className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${isUploadingThumbnail ? "text-gray-400 cursor-wait" : "text-[#5B32D6] hover:text-[#4B23C2] cursor-pointer"}`}>
+                        {isUploadingThumbnail ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <ImageIcon className="w-3 h-3" />
+                        )}
+                        <span>{isUploadingThumbnail ? "Uploading Thumbnail..." : "Change / Upload Custom Thumbnail"}</span>
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={isUploadingThumbnail}
                           className="hidden"
-                          onChange={async (e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            const objectUrl = URL.createObjectURL(f);
-                            setThumbnailPreview(objectUrl);
-
-                            try {
-                              const formData = new FormData();
-                              formData.append("file", f);
-                              formData.append("fileCategory", "thumbnail");
-                              if (courseId) formData.append("courseId", courseId);
-
-                              const res = await fetch("/api/upload/proxy", {
-                                method: "POST",
-                                body: formData,
-                              });
-
-                              if (res.ok) {
-                                const data = await res.json();
-                                if (data.key) {
-                                  setLectureForm((prev) => ({
-                                    ...prev,
-                                    thumbnail_object_key: data.key,
-                                  }));
-                                }
-                              }
-                            } catch (err) {
-                              console.warn("Failed to upload custom thumbnail:", err);
-                            }
-                          }}
+                          onChange={handleCustomThumbnailChange}
                         />
                       </label>
+                      {thumbnailError && (
+                        <p className="text-[11px] font-semibold text-red-600">
+                          {thumbnailError}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -997,11 +1066,19 @@ function CourseEditorContent({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isSaving || isUploadingThumbnail}
                   className="px-6 py-2 rounded-xl bg-[#5B32D6] hover:bg-[#4E2EC2] text-white text-xs font-bold transition flex items-center gap-2 cursor-pointer disabled:opacity-60"
                 >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{isSaving ? "Saving..." : editingLecture ? "Save Changes" : "Save Lecture"}</span>
+                  {(isSaving || isUploadingThumbnail) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {isUploadingThumbnail
+                      ? "Uploading Thumbnail..."
+                      : isSaving
+                      ? "Saving..."
+                      : editingLecture
+                      ? "Save Changes"
+                      : "Save Lecture"}
+                  </span>
                 </button>
               </div>
             </form>
