@@ -971,6 +971,7 @@ function CourseEditorContent({
               {/* Cloudflare R2 Direct Video Upload with Auto Metadata Extraction */}
               <div className="pt-2">
                 <R2DirectUploader
+                  key={editingLecture?.id || "new-lecture"}
                   label="Lecture Recording Video (Cloudflare R2)"
                   accept="video/mp4,video/webm,video/quicktime"
                   fileCategory="video"

@@ -1,7 +1,11 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2, X, RefreshCw, FileText, Video, Image as ImageIcon } from "lucide-react";
+
+const MULTIPART_THRESHOLD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MULTIPART_CHUNK_SIZE = 10 * 1024 * 1024; // 10 MB per part
+const MAX_PART_RETRIES = 3;
 
 interface R2DirectUploaderProps {
   label: string;
@@ -42,6 +46,12 @@ export function R2DirectUploader({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const cancelledRef = useRef<boolean>(false);
+  const multipartSessionRef = useRef<{ key: string; uploadId: string } | null>(null);
+
+  useEffect(() => {
+    setUploadedKey(currentKey || null);
+  }, [currentKey]);
 
   const extractVideoMeta = (videoFile: File) => {
     try {
@@ -129,12 +139,186 @@ export function R2DirectUploader({
     startDirectUpload(selectedFile);
   };
 
+  const uploadChunkWithXhr = (
+    url: string,
+    chunk: Blob,
+    contentType: string,
+    onChunkProgress: (loadedBytes: number) => void
+  ): Promise<{ etag: string | null }> => {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhrRef.current = xhr;
+      xhr.timeout = 0;
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          onChunkProgress(event.loaded);
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          const etag = xhr.getResponseHeader("ETag") || xhr.getResponseHeader("etag");
+          resolve({ etag });
+        } else {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error("CORS_OR_NETWORK_ERROR"));
+      xhr.onabort = () => reject(new Error("UPLOAD_CANCELLED"));
+
+      xhr.open("PUT", url, true);
+      if (contentType) {
+        xhr.setRequestHeader("Content-Type", contentType);
+      }
+      xhr.send(chunk);
+    });
+  };
+
+  const startMultipartUpload = async (fileToUpload: File): Promise<{ handled: boolean; fallbackSinglePut?: boolean }> => {
+    const initRes = await fetch("/api/uploads/multipart/initiate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        filename: fileToUpload.name,
+        contentType: fileToUpload.type || "application/octet-stream",
+        courseId,
+        moduleId,
+        lectureId,
+      }),
+    });
+
+    if (!initRes.ok) {
+      const errData = await initRes.json().catch(() => ({}));
+      throw new Error(errData.error || "Failed to initialize multipart upload");
+    }
+
+    const { uploadId, key } = await initRes.json();
+    multipartSessionRef.current = { key, uploadId };
+
+    const totalParts = Math.ceil(fileToUpload.size / MULTIPART_CHUNK_SIZE);
+    const completedParts: { PartNumber: number; ETag: string }[] = [];
+    let uploadedBytes = 0;
+
+    try {
+      for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
+        if (cancelledRef.current) {
+          throw new Error("UPLOAD_CANCELLED");
+        }
+
+        const start = (partNumber - 1) * MULTIPART_CHUNK_SIZE;
+        const end = Math.min(start + MULTIPART_CHUNK_SIZE, fileToUpload.size);
+        const chunk = fileToUpload.slice(start, end);
+
+        let partSuccess = false;
+        let lastErr: any = null;
+
+        for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
+          if (cancelledRef.current) {
+            throw new Error("UPLOAD_CANCELLED");
+          }
+          try {
+            const partUrlRes = await fetch("/api/uploads/multipart/part-url", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ key, uploadId, partNumber }),
+            });
+            if (!partUrlRes.ok) {
+              const errData = await partUrlRes.json().catch(() => ({}));
+              throw new Error(errData.error || "Failed to get part upload URL");
+            }
+            const { uploadUrl } = await partUrlRes.json();
+
+            const { etag } = await uploadChunkWithXhr(
+              uploadUrl,
+              chunk,
+              fileToUpload.type || "application/octet-stream",
+              (loadedInChunk) => {
+                const totalLoaded = uploadedBytes + loadedInChunk;
+                const pct = Math.min(99, Math.round((totalLoaded / fileToUpload.size) * 100));
+                setProgress(pct);
+              }
+            );
+
+            if (!etag) {
+              // R2 CORS ExposeHeaders doesn't expose ETag; abort multipart and fall back to single PUT
+              if (partNumber === 1) {
+                await fetch("/api/uploads/multipart/complete", {
+                  method: "DELETE",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ key, uploadId }),
+                }).catch(() => {});
+                multipartSessionRef.current = null;
+                return { handled: false, fallbackSinglePut: true };
+              }
+              throw new Error("Missing ETag header from Cloudflare R2 response.");
+            }
+
+            completedParts.push({ PartNumber: partNumber, ETag: etag });
+            uploadedBytes += chunk.size;
+            setProgress(Math.min(99, Math.round((uploadedBytes / fileToUpload.size) * 100)));
+            partSuccess = true;
+            break;
+          } catch (err: any) {
+            if (err?.message === "UPLOAD_CANCELLED") {
+              throw err;
+            }
+            lastErr = err;
+            if (attempt < MAX_PART_RETRIES) {
+              await new Promise((r) => setTimeout(r, 1000 * attempt));
+            }
+          }
+        }
+
+        if (!partSuccess) {
+          throw lastErr || new Error(`Failed uploading part ${partNumber} of ${totalParts}`);
+        }
+      }
+
+      const completeRes = await fetch("/api/uploads/multipart/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, uploadId, parts: completedParts }),
+      });
+
+      if (!completeRes.ok) {
+        const errData = await completeRes.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to finalize multipart upload");
+      }
+
+      multipartSessionRef.current = null;
+      setProgress(100);
+      setIsUploading(false);
+      setUploadedKey(key);
+      onUploadSuccess(key);
+      return { handled: true };
+    } catch (err) {
+      if (multipartSessionRef.current) {
+        await fetch("/api/uploads/multipart/complete", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(multipartSessionRef.current),
+        }).catch(() => {});
+        multipartSessionRef.current = null;
+      }
+      throw err;
+    }
+  };
+
   const startDirectUpload = async (fileToUpload: File) => {
+    cancelledRef.current = false;
     setIsUploading(true);
     setProgress(0);
     setError(null);
 
     try {
+      // Use chunked multipart upload for large files (> 10MB) so mid-upload network drops auto-retry per chunk
+      if (fileToUpload.size > MULTIPART_THRESHOLD_BYTES) {
+        const multiResult = await startMultipartUpload(fileToUpload);
+        if (multiResult.handled) return;
+      }
+
       // 1. Request presigned PUT URL from server
       const presignRes = await fetch("/api/uploads/presigned-url", {
         method: "POST",
@@ -158,6 +342,7 @@ export function R2DirectUploader({
       // 2. Direct browser-to-R2 upload with XMLHttpRequest for accurate progress tracking
       const xhr = new XMLHttpRequest();
       xhrRef.current = xhr;
+      xhr.timeout = 0;
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
@@ -166,19 +351,14 @@ export function R2DirectUploader({
         }
       };
 
-      xhr.onload = async () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          setProgress(100);
-          setIsUploading(false);
-          setUploadedKey(key);
-          onUploadSuccess(key);
-        } else {
-          console.warn(`Direct upload returned status ${xhr.status}. Retrying via server proxy...`);
-          uploadViaProxy();
-        }
-      };
-
       const uploadViaProxy = async () => {
+        if (fileToUpload.size > 4.5 * 1024 * 1024) {
+          setIsUploading(false);
+          setError(
+            "Direct Cloudflare R2 upload was interrupted or blocked by CORS, and this video exceeds the 4.5 MB server proxy limit. Please check your R2 CORS settings or network connection and try again."
+          );
+          return;
+        }
         try {
           const formData = new FormData();
           formData.append("file", fileToUpload);
@@ -193,11 +373,6 @@ export function R2DirectUploader({
           });
 
           if (!res.ok) {
-            if (res.status === 413) {
-              throw new Error(
-                "Direct Cloudflare R2 upload was blocked by CORS, and this file exceeds Vercel's 4.5 MB proxy limit. Please configure CORS on your Cloudflare R2 bucket."
-              );
-            }
             const err = await res.json().catch(() => ({}));
             throw new Error(err.error || "Server proxy upload failed");
           }
@@ -213,15 +388,37 @@ export function R2DirectUploader({
         }
       };
 
+      xhr.onload = async () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          setProgress(100);
+          setIsUploading(false);
+          setUploadedKey(key);
+          onUploadSuccess(key);
+        } else {
+          console.warn(`Direct upload returned status ${xhr.status}. Retrying via server proxy...`);
+          uploadViaProxy();
+        }
+      };
+
       xhr.onerror = () => {
-        console.warn("Direct upload blocked (likely CORS). Retrying via server proxy...");
+        console.warn("Direct upload blocked or interrupted. Checking proxy fallback...");
         uploadViaProxy();
+      };
+
+      xhr.onabort = () => {
+        setIsUploading(false);
+        setProgress(0);
       };
 
       xhr.open("PUT", uploadUrl, true);
       xhr.setRequestHeader("Content-Type", fileToUpload.type || "application/octet-stream");
       xhr.send(fileToUpload);
     } catch (err: any) {
+      if (err?.message === "UPLOAD_CANCELLED") {
+        setIsUploading(false);
+        setProgress(0);
+        return;
+      }
       console.error("Direct upload error:", err);
       setIsUploading(false);
       setError(err?.message || "Failed to upload file to Cloudflare R2.");
@@ -229,8 +426,17 @@ export function R2DirectUploader({
   };
 
   const handleCancel = () => {
+    cancelledRef.current = true;
     if (xhrRef.current) {
       xhrRef.current.abort();
+    }
+    if (multipartSessionRef.current) {
+      fetch("/api/uploads/multipart/complete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(multipartSessionRef.current),
+      }).catch(() => {});
+      multipartSessionRef.current = null;
     }
     setIsUploading(false);
     setProgress(0);
@@ -299,6 +505,7 @@ export function R2DirectUploader({
             if (e.target.files && e.target.files[0]) {
               handleFileSelect(e.target.files[0]);
             }
+            e.target.value = "";
           }}
           disabled={isUploading}
         />
