@@ -66,7 +66,7 @@ returns trigger as $$
 declare
   assigned_role text := 'student';
 begin
-  if lower(new.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com') then
+  if lower(new.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com') then
     assigned_role := 'admin';
   end if;
 
@@ -83,7 +83,7 @@ begin
     email = excluded.email,
     full_name = coalesce(excluded.full_name, profiles.full_name),
     avatar_url = coalesce(excluded.avatar_url, profiles.avatar_url),
-    role = case when lower(excluded.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com') then 'admin' else profiles.role end,
+    role = case when lower(excluded.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com') then 'admin' else profiles.role end,
     updated_at = now();
 
   insert into public.user_roles (user_id, email, full_name, role)
@@ -97,7 +97,7 @@ begin
   set
     email = excluded.email,
     full_name = coalesce(excluded.full_name, user_roles.full_name),
-    role = case when lower(excluded.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com') then 'admin' else user_roles.role end,
+    role = case when lower(excluded.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com') then 'admin' else user_roles.role end,
     updated_at = now();
 
   return new;

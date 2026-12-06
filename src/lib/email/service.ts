@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { getAdminEmails } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
@@ -230,11 +231,14 @@ export async function sendAdminNewEnrollmentEmail(params: {
   amount: number;
   transactionId: string;
 }) {
-  const adminEmails = [
-    "parveshdhiman1900@gmail.com",
-    "akshit2046@gmail.com",
-    (process.env.ADMIN_EMAIL || "").toLowerCase(),
-  ].filter(Boolean);
+  const adminEmails = Array.from(
+    new Set([
+      "parveshdhiman1900@gmail.com",
+      "akshit2046@gmail.com",
+      "kaurmanseerat22@gmail.com",
+      ...getAdminEmails(),
+    ])
+  ).filter(Boolean);
 
   const html = wrapEmailTemplate(
     `
