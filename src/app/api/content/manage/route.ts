@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteR2Object } from "@/lib/storage/r2";
 
 
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     const [coursesRes, lecturesRes, resourcesRes] = await Promise.all([
       supabase.from("courses").select("*").order("created_at", { ascending: false }),
@@ -53,7 +53,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const updateData: Record<string, any> = { updated_at: new Date().toISOString() };
     if (price !== undefined) updateData.price = Number(price);
     if (isPublished !== undefined) updateData.is_published = Boolean(isPublished);
@@ -103,7 +103,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     let tableName = "courses";
     if (itemType === "lecture") tableName = "lectures";
     else if (itemType === "resource") tableName = "resources";

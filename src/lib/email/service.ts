@@ -236,6 +236,7 @@ export async function sendAdminNewEnrollmentEmail(params: {
       "parveshdhiman1900@gmail.com",
       "akshit2046@gmail.com",
       "kaurmanseerat22@gmail.com",
+      "singhguri1718@gmail.com",
       ...getAdminEmails(),
     ])
   ).filter(Boolean);

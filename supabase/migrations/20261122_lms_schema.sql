@@ -54,7 +54,7 @@ declare
   assigned_role text := 'student';
 begin
   -- Automatically assign admin role if email matches the designated teacher/admin
-  if lower(new.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com') then
+  if lower(new.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com', 'singhguri1718@gmail.com') then
     assigned_role := 'admin';
   end if;
 
@@ -70,7 +70,7 @@ begin
     email = excluded.email,
     full_name = coalesce(excluded.full_name, user_roles.full_name),
     role = case
-      when lower(excluded.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com') then 'admin'
+      when lower(excluded.email) in ('parveshdhiman1900@gmail.com', 'akshit2046@gmail.com', 'kaurmanseerat22@gmail.com', 'singhguri1718@gmail.com') then 'admin'
       else user_roles.role
     end,
     updated_at = now();

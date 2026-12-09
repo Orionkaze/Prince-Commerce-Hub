@@ -16,6 +16,7 @@ import {
   GraduationCap,
   Sparkles,
   Video,
+  FolderOpen,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
@@ -30,6 +31,7 @@ const navItems: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard, exact: true },
   { label: "Courses", href: "/admin/courses", icon: BookOpen },
   { label: "Live Classes", href: "/admin/live-classes", icon: Video },
+  { label: "Free Resources", href: "/admin/resources", icon: FolderOpen },
   { label: "Students", href: "/admin/students", icon: Users },
   { label: "Orders & Payments", href: "/admin/orders", icon: CreditCard },
   { label: "Platform Status", href: "/admin/settings", icon: Settings },
