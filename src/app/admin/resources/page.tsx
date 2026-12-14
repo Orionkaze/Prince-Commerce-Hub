@@ -38,11 +38,96 @@ export default function AdminFreeResourcesPage() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [isSyncingDurations, setIsSyncingDurations] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [notification, setNotification] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
+
+  const needsDurationSync = (d?: string | null) => {
+    const val = (d || "").trim();
+    return !val || val === "0:00" || val === "00:00" || val === "45 mins" || val === "45:00";
+  };
+
+  const detectVideoDuration = (streamUrl: string): Promise<number> => {
+    return new Promise((resolve) => {
+      try {
+        const video = document.createElement("video");
+        video.preload = "metadata";
+        video.muted = true;
+        let done = false;
+        const finish = (sec: number) => {
+          if (done) return;
+          done = true;
+          video.src = "";
+          resolve(sec);
+        };
+        const timer = setTimeout(() => finish(0), 6000);
+        video.onloadedmetadata = () => {
+          clearTimeout(timer);
+          finish(Math.round(video.duration || 0));
+        };
+        video.onerror = () => {
+          clearTimeout(timer);
+          finish(0);
+        };
+        video.src = streamUrl;
+      } catch {
+        resolve(0);
+      }
+    });
+  };
+
+  const syncMissingDurations = async (lecturesList: LectureRecord[], showBanner = false) => {
+    const targets = lecturesList.filter((l) => needsDurationSync(l.duration));
+    if (targets.length === 0) return;
+
+    setIsSyncingDurations(true);
+    let updatedCount = 0;
+
+    try {
+      for (const lec of targets) {
+        try {
+          const accessRes = await fetch(`/api/content/access?type=lecture&id=${lec.id}`);
+          if (!accessRes.ok) continue;
+          const accessData = await accessRes.json();
+          if (!accessData.streamUrl) continue;
+
+          const sec = await detectVideoDuration(accessData.streamUrl);
+          if (sec > 0) {
+            const saveRes = await fetch(`/api/lectures/${lec.id}/duration`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ durationSeconds: sec }),
+            });
+            if (saveRes.ok) {
+              const saveData = await saveRes.json();
+              if (saveData.duration) {
+                updatedCount++;
+                setFreeLectures((prev) =>
+                  prev.map((item) =>
+                    item.id === lec.id ? { ...item, duration: saveData.duration } : item
+                  )
+                );
+              }
+            }
+          }
+        } catch {
+          // continue to next lecture
+        }
+      }
+
+      if (showBanner && updatedCount > 0) {
+        setNotification({
+          type: "success",
+          message: `Synced actual video duration for ${updatedCount} lecture(s).`,
+        });
+      }
+    } finally {
+      setIsSyncingDurations(false);
+    }
+  };
 
   const fetchFreeContent = async () => {
     setIsLoading(true);
@@ -62,6 +147,9 @@ export default function AdminFreeResourcesPage() {
 
       setFreeLectures(lectures);
       setFreeResources(resources);
+
+      // Automatically detect & persist real video lengths for any 0:00 / 45:00 entries
+      syncMissingDurations(lectures, false);
     } catch (err: any) {
       setNotification({
         type: "error",
@@ -322,11 +410,22 @@ export default function AdminFreeResourcesPage() {
           {/* Free Video Lectures Section */}
           {filteredLectures.length > 0 && (
             <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200/80 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
                 <h2 className="text-sm font-black text-[#16141B] uppercase tracking-wider flex items-center gap-2">
                   <Video className="w-4 h-4 text-[#5B32D6]" />
                   <span>Free Video Lectures ({filteredLectures.length})</span>
                 </h2>
+                {filteredLectures.some((l) => needsDurationSync(l.duration)) && (
+                  <button
+                    type="button"
+                    disabled={isSyncingDurations}
+                    onClick={() => syncMissingDurations(freeLectures, true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#5B32D6] text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingDurations ? "animate-spin" : ""}`} />
+                    <span>{isSyncingDurations ? "Detecting Durations..." : "Sync Video Durations"}</span>
+                  </button>
+                )}
               </div>
 
               <div className="divide-y divide-gray-100">

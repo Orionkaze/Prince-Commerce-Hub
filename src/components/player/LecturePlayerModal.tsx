@@ -142,6 +142,20 @@ export function LecturePlayerModal({
               controls
               autoPlay
               controlsList="nodownload"
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                const stored = (lecture.duration || "").trim();
+                if (
+                  dur > 0 &&
+                  (!stored || stored === "45 mins" || stored === "45:00" || stored === "0:00" || stored === "00:00")
+                ) {
+                  fetch(`/api/lectures/${lecture.id}/duration`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ durationSeconds: Math.round(dur) }),
+                  }).catch(() => {});
+                }
+              }}
               className="w-full h-full object-contain"
             >
               Your browser does not support HTML5 video streaming.
