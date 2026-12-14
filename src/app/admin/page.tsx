@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { AdminHeader } from "@/components/admin/AdminHeader";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getMergedAdminOrders } from "@/lib/payments/orders";
 import {
   BookOpen,
   Users,
@@ -86,23 +87,15 @@ export default async function AdminDashboardPage() {
     // fallback
   }
 
-  // 4. Fetch Completed Purchases & Total Revenue
+  // 4. Fetch Completed Purchases & Total Revenue (Supabase + Live Razorpay)
   let verifiedRevenue = 0;
   let recentPurchases: any[] = [];
   try {
-    const { data: purchases } = await supabase
-      .from("purchases")
-      .select("id, student_id, course_id, lecture_id, amount, payment_status, transaction_id, created_at")
-      .eq("payment_status", "completed")
-      .order("created_at", { ascending: false })
-      .limit(10);
-
-    if (purchases) {
-      recentPurchases = purchases;
-      verifiedRevenue = purchases.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
-      if (totalEnrollments === 0) {
-        totalEnrollments = purchases.length;
-      }
+    const { orders, totalRevenue, completedCount } = await getMergedAdminOrders();
+    verifiedRevenue = totalRevenue;
+    recentPurchases = orders.filter((o) => o.payment_status === "completed");
+    if (totalEnrollments < completedCount) {
+      totalEnrollments = completedCount;
     }
   } catch {
     // fallback
@@ -387,7 +380,7 @@ export default async function AdminDashboardPage() {
                       </span>
                     </div>
                     <div className="text-xs font-bold text-[#16141B] mt-1">
-                      {p.course_id ? `Course: ${p.course_id}` : `Lecture Access`}
+                      {p.item_title || (p.course_id ? `Course: ${p.course_id}` : "Lecture Access")}
                     </div>
                     <div className="text-[11px] text-gray-400">
                       {new Date(p.created_at).toLocaleDateString("en-IN", {
