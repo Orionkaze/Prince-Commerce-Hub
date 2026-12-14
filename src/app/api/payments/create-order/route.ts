@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createRazorpayOrder } from "@/lib/payments/razorpay";
 
 
@@ -73,8 +74,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Record pending payment in Supabase
-    await supabase.from("payments").insert({
+    // Record pending payment in Supabase (use admin client so RLS never blocks server-side logging)
+    const adminSupabase = createAdminClient();
+    await adminSupabase.from("payments").insert({
       student_id: user.id,
       gateway_order_id: order.orderId,
       amount: price,
