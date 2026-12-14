@@ -55,6 +55,16 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setErrorMessage(null);
+      setStatusMessage(null);
+      setSuccessDone(false);
+      setUploadProgress(0);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -202,11 +212,13 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
 
     if (!title.trim()) {
       setErrorMessage("Please enter a content title.");
+      formRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
     if (!selectedFile) {
       setErrorMessage("Please select a file to upload (Video or PDF).");
+      formRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
@@ -256,15 +268,24 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
       }
 
       setSuccessDone(true);
-      setStatusMessage("Published successfully!");
+      setStatusMessage(isPublished ? "Published successfully!" : "Saved as draft!");
       if (onSuccess) onSuccess();
 
       setTimeout(() => {
+        setTitle("");
+        setChapterName("");
+        setLectureNumber("");
+        setDescription("");
+        setSelectedFile(null);
+        setSelectedThumbnail(null);
+        setExtractedDuration("");
+        setSuccessDone(false);
         onClose();
-      }, 1500);
+      }, 1200);
     } catch (err: any) {
       console.error(err);
       setErrorMessage(err.message || "An unexpected error occurred during upload.");
+      formRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setIsSubmitting(false);
     }
@@ -302,7 +323,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
         </div>
 
         {/* Modal Body / Scrollable Form */}
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 overflow-y-auto space-y-6 flex-1 text-sm text-[#16141B]">
+        <form ref={formRef} onSubmit={handleSubmit} className="p-6 sm:p-8 overflow-y-auto space-y-6 flex-1 text-sm text-[#16141B]">
           {/* Success Banner */}
           {successDone && (
             <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 animate-in fade-in">
@@ -644,21 +665,18 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
 
           {/* Footer Actions */}
           <div className="pt-6 border-t border-neutral-100 flex items-center justify-end gap-3">
-            <Button
+            <button
               type="button"
-              variant="white"
-              size="md"
               disabled={isSubmitting}
               onClick={onClose}
+              className="px-5 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition cursor-pointer disabled:opacity-50"
             >
               Cancel
-            </Button>
-            <Button
+            </button>
+            <button
               type="submit"
-              variant="purple"
-              size="md"
               disabled={isSubmitting}
-              className="gap-2 min-w-[140px] justify-center"
+              className="px-6 py-2.5 rounded-xl bg-[#5B32D6] hover:bg-[#4A23C2] text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-2 min-w-[160px] cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
@@ -671,7 +689,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
                   <span>{isPublished ? "Publish to LMS" : "Save as Draft"}</span>
                 </>
               )}
-            </Button>
+            </button>
           </div>
         </form>
       </motion.div>

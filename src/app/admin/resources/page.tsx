@@ -37,6 +37,7 @@ export default function AdminFreeResourcesPage() {
   const [filterType, setFilterType] = useState<FilterType>("all");
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [notification, setNotification] = useState<{
     type: "success" | "error";
@@ -110,6 +111,53 @@ export default function AdminFreeResourcesPage() {
       });
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleTogglePublish = async (
+    itemType: "lecture" | "resource",
+    id: string,
+    currentlyPublished: boolean,
+    title: string
+  ) => {
+    setTogglingId(id);
+    setNotification(null);
+    try {
+      const res = await fetch("/api/content/manage", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType,
+          id,
+          isPublished: !currentlyPublished,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update status");
+      }
+
+      if (itemType === "lecture") {
+        setFreeLectures((prev) =>
+          prev.map((l) => (l.id === id ? { ...l, is_published: !currentlyPublished } : l))
+        );
+      } else {
+        setFreeResources((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, is_published: !currentlyPublished } : r))
+        );
+      }
+
+      setNotification({
+        type: "success",
+        message: `"${title}" is now ${!currentlyPublished ? "Published" : "Draft"}.`,
+      });
+    } catch (err: any) {
+      setNotification({
+        type: "error",
+        message: err?.message || "Failed to update publishing status.",
+      });
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -312,20 +360,37 @@ export default function AdminFreeResourcesPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDeleteTarget({
-                          itemType: "lecture",
-                          id: lecture.id,
-                          title: lecture.title,
-                        })
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Video</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={togglingId === lecture.id}
+                        onClick={() =>
+                          handleTogglePublish("lecture", lecture.id, Boolean(lecture.is_published), lecture.title)
+                        }
+                        className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                          lecture.is_published
+                            ? "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200"
+                            : "bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200 hover:border-emerald-600"
+                        }`}
+                      >
+                        {togglingId === lecture.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                        <span>{lecture.is_published ? "Move to Draft" : "Publish Now"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            itemType: "lecture",
+                            id: lecture.id,
+                            title: lecture.title,
+                          })
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Video</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -372,20 +437,37 @@ export default function AdminFreeResourcesPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDeleteTarget({
-                          itemType: "resource",
-                          id: resource.id,
-                          title: resource.title,
-                        })
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete PDF</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={togglingId === resource.id}
+                        onClick={() =>
+                          handleTogglePublish("resource", resource.id, Boolean(resource.is_published), resource.title)
+                        }
+                        className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                          resource.is_published
+                            ? "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200"
+                            : "bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200 hover:border-emerald-600"
+                        }`}
+                      >
+                        {togglingId === resource.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                        <span>{resource.is_published ? "Move to Draft" : "Publish Now"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            itemType: "resource",
+                            id: resource.id,
+                            title: resource.title,
+                          })
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete PDF</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
