@@ -220,12 +220,31 @@ function CourseLearningContent({
     };
   }, [currentLecture, user]);
 
-  // Handle Video Metadata Loaded: Resume from saved position
+  // Handle Video Metadata Loaded: Resume from saved position & sync real duration
   const handleLoadedMetadata = () => {
     if (videoRef.current) {
-      setDuration(videoRef.current.duration || 0);
+      const realDurationSec = videoRef.current.duration || 0;
+      setDuration(realDurationSec);
+
+      if (realDurationSec > 0 && currentLecture) {
+        const formattedReal = formatDuration(realDurationSec);
+        const stored = (currentLecture.duration || "").trim();
+        if (!stored || stored === "45 mins" || stored === "45:00" || stored === "0:00" || stored === "00:00") {
+          setLectures((prev) =>
+            prev.map((l) =>
+              l.id === currentLecture.id ? { ...l, duration: formattedReal } : l
+            )
+          );
+          fetch(`/api/lectures/${currentLecture.id}/duration`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ durationSeconds: Math.round(realDurationSec) }),
+          }).catch(() => {});
+        }
+      }
+
       if (!initialSeekDone && lastSavedTimeRef.current > 0) {
-        if (lastSavedTimeRef.current < (videoRef.current.duration - 10)) {
+        if (lastSavedTimeRef.current < (realDurationSec - 10)) {
           videoRef.current.currentTime = lastSavedTimeRef.current;
         }
         setInitialSeekDone(true);
@@ -490,7 +509,7 @@ function CourseLearningContent({
                       {currentLecture?.chapter || "Accountancy Chapter"}
                     </span>
                     <span className="text-xs text-gray-400 font-semibold">
-                      Duration: {currentLecture?.duration || "45 mins"}
+                      Duration: {duration > 0 ? formatDuration(duration) : formatDuration(currentLecture?.duration)}
                     </span>
                   </div>
                   <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">

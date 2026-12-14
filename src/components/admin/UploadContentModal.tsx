@@ -56,6 +56,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const durationPromiseRef = useRef<Promise<string> | null>(null);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -77,44 +78,59 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
     setIsDragging(false);
   };
 
-  const extractDurationFromVideo = (file: File) => {
+  const extractDurationFromVideo = (file: File): Promise<string> => {
     setExtractedDuration("");
-    if (!file.type.startsWith("video/")) return;
+    if (!file.type.startsWith("video/")) return Promise.resolve("");
 
-    try {
-      const video = document.createElement("video");
-      video.preload = "metadata";
-      video.muted = true;
-      const objectUrl = URL.createObjectURL(file);
-      video.src = objectUrl;
+    return new Promise((resolve) => {
+      try {
+        const video = document.createElement("video");
+        video.preload = "metadata";
+        video.muted = true;
+        const objectUrl = URL.createObjectURL(file);
+        let settled = false;
+        const finish = (val: string) => {
+          if (settled) return;
+          settled = true;
+          URL.revokeObjectURL(objectUrl);
+          if (val) setExtractedDuration(val);
+          resolve(val);
+        };
 
-      video.onloadedmetadata = () => {
-        const totalSec = Math.round(video.duration || 0);
-        URL.revokeObjectURL(objectUrl);
-        if (totalSec > 0) {
-          const mins = Math.floor(totalSec / 60);
-          const secs = totalSec % 60;
-          const hrs = Math.floor(mins / 60);
-          const remMins = mins % 60;
-          const formatted =
-            hrs > 0
-              ? `${hrs}:${remMins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
-              : `${mins}:${secs.toString().padStart(2, "0")}`;
-          setExtractedDuration(formatted);
-        }
-      };
+        const timer = setTimeout(() => finish(""), 3000);
+        video.src = objectUrl;
 
-      video.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-      };
-    } catch {
-      // ignore metadata extraction errors
-    }
+        video.onloadedmetadata = () => {
+          clearTimeout(timer);
+          const totalSec = Math.round(video.duration || 0);
+          if (totalSec > 0) {
+            const mins = Math.floor(totalSec / 60);
+            const secs = totalSec % 60;
+            const hrs = Math.floor(mins / 60);
+            const remMins = mins % 60;
+            const formatted =
+              hrs > 0
+                ? `${hrs}:${remMins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+                : `${mins}:${secs.toString().padStart(2, "0")}`;
+            finish(formatted);
+          } else {
+            finish("");
+          }
+        };
+
+        video.onerror = () => {
+          clearTimeout(timer);
+          finish("");
+        };
+      } catch {
+        resolve("");
+      }
+    });
   };
 
   const handleFileChosen = (file: File) => {
     setSelectedFile(file);
-    extractDurationFromVideo(file);
+    durationPromiseRef.current = extractDurationFromVideo(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -240,6 +256,10 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
 
       // 3. Save metadata to Supabase
       setStatusMessage("Saving metadata and permissions in database...");
+      let finalDuration = extractedDuration;
+      if (!finalDuration && contentType === "Recorded Lecture" && durationPromiseRef.current) {
+        finalDuration = await durationPromiseRef.current;
+      }
       const res = await fetch("/api/content/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -258,7 +278,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
           videoKey: contentType === "Recorded Lecture" ? uploadedFileKey : null,
           fileKey: contentType !== "Recorded Lecture" ? uploadedFileKey : null,
           thumbnailKey: uploadedThumbnailKey,
-          duration: contentType === "Recorded Lecture" ? extractedDuration || "0:00" : undefined,
+          duration: contentType === "Recorded Lecture" ? finalDuration || "0:00" : undefined,
         }),
       });
 
