@@ -230,7 +230,10 @@ function CourseLearningContent({
         const formattedReal = formatDuration(realDurationSec);
         const stored = (currentLecture.duration || "").trim();
         if (!stored || stored === "45 mins" || stored === "45:00" || stored === "0:00" || stored === "00:00") {
-          setLectures((prev) =>
+          setCurrentLecture((prev) =>
+            prev && prev.id === currentLecture.id ? { ...prev, duration: formattedReal } : prev
+          );
+          setAllLecturesFlat((prev) =>
             prev.map((l) =>
               l.id === currentLecture.id ? { ...l, duration: formattedReal } : l
             )
