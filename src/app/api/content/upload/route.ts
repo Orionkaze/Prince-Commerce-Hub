@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
       videoKey,
       fileKey,
       thumbnailKey,
-      duration = "45 mins",
+      duration = "0:00",
     } = body;
 
     if (!title || !contentType) {

@@ -44,6 +44,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
 
   // File Upload State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [extractedDuration, setExtractedDuration] = useState<string>("");
   const [selectedThumbnail, setSelectedThumbnail] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -66,11 +67,51 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
     setIsDragging(false);
   };
 
+  const extractDurationFromVideo = (file: File) => {
+    setExtractedDuration("");
+    if (!file.type.startsWith("video/")) return;
+
+    try {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.muted = true;
+      const objectUrl = URL.createObjectURL(file);
+      video.src = objectUrl;
+
+      video.onloadedmetadata = () => {
+        const totalSec = Math.round(video.duration || 0);
+        URL.revokeObjectURL(objectUrl);
+        if (totalSec > 0) {
+          const mins = Math.floor(totalSec / 60);
+          const secs = totalSec % 60;
+          const hrs = Math.floor(mins / 60);
+          const remMins = mins % 60;
+          const formatted =
+            hrs > 0
+              ? `${hrs}:${remMins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+              : `${mins}:${secs.toString().padStart(2, "0")}`;
+          setExtractedDuration(formatted);
+        }
+      };
+
+      video.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+      };
+    } catch {
+      // ignore metadata extraction errors
+    }
+  };
+
+  const handleFileChosen = (file: File) => {
+    setSelectedFile(file);
+    extractDurationFromVideo(file);
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      setSelectedFile(e.dataTransfer.files[0]);
+      handleFileChosen(e.dataTransfer.files[0]);
     }
   };
 
@@ -205,6 +246,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
           videoKey: contentType === "Recorded Lecture" ? uploadedFileKey : null,
           fileKey: contentType !== "Recorded Lecture" ? uploadedFileKey : null,
           thumbnailKey: uploadedThumbnailKey,
+          duration: contentType === "Recorded Lecture" ? extractedDuration || "0:00" : undefined,
         }),
       });
 
@@ -430,7 +472,7 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
                 accept={contentType === "Recorded Lecture" ? "video/mp4,video/webm" : "application/pdf"}
                 onChange={(e) => {
                   if (e.target.files && e.target.files[0]) {
-                    setSelectedFile(e.target.files[0]);
+                    handleFileChosen(e.target.files[0]);
                   }
                 }}
               />
@@ -445,7 +487,8 @@ export function UploadContentModal({ isOpen, onClose, onSuccess }: UploadContent
                   <div className="text-left">
                     <div className="font-bold text-[#16141B]">{selectedFile.name}</div>
                     <div className="text-xs text-neutral-500">
-                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB · Click or drag to change
+                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
+                      {extractedDuration ? ` · Duration: ${extractedDuration}` : ""} · Click or drag to change
                     </div>
                   </div>
                 </div>

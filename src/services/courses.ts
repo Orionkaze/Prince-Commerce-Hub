@@ -595,7 +595,7 @@ export async function createLecture(data: {
     description: data.description || "",
     video_key: videoKey,
     thumbnail_key: thumbnailKey,
-    duration: data.duration || "45 mins",
+    duration: data.duration || "0:00",
     access_type: isPreview ? "free" : "paid",
     price: 0,
     is_published: data.status !== "DRAFT",

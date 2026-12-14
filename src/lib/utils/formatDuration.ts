@@ -3,7 +3,7 @@
  */
 
 export function formatDuration(duration: string | number | null | undefined): string {
-  if (!duration) return "45:00";
+  if (!duration) return "0:00";
   if (typeof duration === "number") {
     const totalSec = Math.round(duration);
     const mins = Math.floor(totalSec / 60);
