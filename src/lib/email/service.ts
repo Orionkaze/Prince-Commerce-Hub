@@ -233,7 +233,9 @@ export async function sendAdminNewEnrollmentEmail(params: {
 }) {
   const adminEmails = Array.from(
     new Set([
+      "parveshdhiman1900@gmail.com",
       "akshit2046@gmail.com",
+      "kaurmanseerat22@gmail.com",
       "singhguri1718@gmail.com",
       ...getAdminEmails(),
     ])
