@@ -14,10 +14,16 @@ import {
   CheckCircle2,
   Send,
   MessageSquare,
+  MessageCircle,
   Sparkles,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { motion } from "framer-motion";
+import {
+  buildWhatsAppUrl,
+  openWhatsAppWithMessage,
+  WHATSAPP_DISPLAY_NUMBER,
+} from "@/lib/whatsapp/links";
 
 export default function ContactPage() {
   const [name, setName] = useState("");
@@ -27,10 +33,26 @@ export default function ContactPage() {
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !email) return;
+
+    const enquiryText = [
+      "Hello Parvesh Sir, I have a new student enquiry from Prime Commerce Hub:",
+      "",
+      `*Name:* ${name.trim()}`,
+      `*Email:* ${email.trim()}`,
+      phone.trim() ? `*Phone:* ${phone.trim()}` : null,
+      `*Current Class:* ${targetClass}`,
+      message.trim() ? `*Message:* ${message.trim()}` : null,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+
+    const url = openWhatsAppWithMessage(enquiryText);
+    setWhatsappUrl(url);
 
     setIsSubmitting(true);
     setTimeout(() => {
@@ -45,7 +67,7 @@ export default function ContactPage() {
       } catch {
         // Safe fallback
       }
-    }, 700);
+    }, 300);
   };
 
   const handleReset = () => {
@@ -54,6 +76,7 @@ export default function ContactPage() {
     setEmail("");
     setPhone("");
     setMessage("");
+    setWhatsappUrl("");
   };
 
   return (
@@ -127,9 +150,17 @@ export default function ContactPage() {
                       <div className="text-xs font-bold uppercase tracking-wider text-neutral-400">
                         Phone &amp; WhatsApp
                       </div>
-                      <div className="text-base font-bold text-[#16141B]">
-                        9416115406
-                      </div>
+                      <a
+                        href={buildWhatsAppUrl("Hello Parvesh Sir, I would like to enquire about Prime Commerce Hub batches.")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-base font-bold text-[#16141B] hover:text-emerald-600 transition-colors inline-flex items-center gap-2"
+                      >
+                        <span>{WHATSAPP_DISPLAY_NUMBER}</span>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Chat on WhatsApp
+                        </span>
+                      </a>
                       <div className="text-xs text-neutral-500">
                         Official student helpline (Available Mon–Sat)
                       </div>
@@ -183,10 +214,18 @@ export default function ContactPage() {
                       Thank You, {name}!
                     </h3>
                     <p className="text-sm sm:text-base text-neutral-600 max-w-md mx-auto leading-relaxed">
-                      Your inquiry has been received. Parvesh Sir and our counseling team will review your requirements and reach out to you at{" "}
-                      <span className="text-[#5B32D6] font-semibold">{email}</span> within 24 hours.
+                      Your inquiry details are ready to send directly to Parvesh Sir on WhatsApp ({WHATSAPP_DISPLAY_NUMBER}). If WhatsApp didn&apos;t open automatically, click below.
                     </p>
-                    <div className="pt-4">
+                    <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+                      <a
+                        href={whatsappUrl || buildWhatsAppUrl("Hello Parvesh Sir, I have an enquiry from Prime Commerce Hub.")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        <span>Open WhatsApp Chat</span>
+                      </a>
                       <Button variant="purple" onClick={handleReset}>
                         Send Another Inquiry
                       </Button>
@@ -280,16 +319,17 @@ export default function ContactPage() {
 
                     <div className="pt-2">
                       <Button
+                        type="submit"
                         variant="purple"
                         size="lg"
                         className="w-full justify-center gap-2 cursor-pointer"
                       >
                         {isSubmitting ? (
-                          <span>Submitting Inquiry...</span>
+                          <span>Opening WhatsApp...</span>
                         ) : (
                           <>
                             <Send className="w-4 h-4" />
-                            <span>Send Message to Parvesh Sir</span>
+                            <span>Send Enquiry via WhatsApp</span>
                           </>
                         )}
                       </Button>

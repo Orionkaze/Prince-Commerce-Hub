@@ -4,8 +4,13 @@ import React, { useState } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { ScheduleItem } from "@/types";
-import { CheckCircle2, Calendar, Clock, UserCheck, BookOpen } from "lucide-react";
+import { CheckCircle2, Calendar, Clock, UserCheck, BookOpen, MessageCircle } from "lucide-react";
 import confetti from "canvas-confetti";
+import {
+  buildWhatsAppUrl,
+  openWhatsAppWithMessage,
+  WHATSAPP_DISPLAY_NUMBER,
+} from "@/lib/whatsapp/links";
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -20,13 +25,31 @@ export function BookingModal({
 }: BookingModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email) return;
+    if (!name || !email || !selectedSlot) return;
+
+    const enquiryText = [
+      "Hello Parvesh Sir, I want to reserve a seat / enquire about a batch:",
+      "",
+      `*Course:* ${selectedSlot.courseName} (${selectedSlot.level})`,
+      `*Schedule:* ${selectedSlot.days} (${selectedSlot.time} IST)`,
+      `*Student Name:* ${name.trim()}`,
+      `*Email:* ${email.trim()}`,
+      phone.trim() ? `*Phone:* ${phone.trim()}` : null,
+      notes.trim() ? `*Notes:* ${notes.trim()}` : null,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+
+    const url = openWhatsAppWithMessage(enquiryText);
+    setWhatsappUrl(url);
 
     setIsSubmitting(true);
     setTimeout(() => {
@@ -41,14 +64,16 @@ export function BookingModal({
       } catch {
         // Safe fallback
       }
-    }, 700);
+    }, 300);
   };
 
   const handleReset = () => {
     setIsSuccess(false);
     setName("");
     setEmail("");
+    setPhone("");
     setNotes("");
+    setWhatsappUrl("");
     onClose();
   };
 
@@ -68,16 +93,24 @@ export function BookingModal({
           </div>
           <h4 className="text-2xl font-bold text-[#16141B]">You're all set, {name}!</h4>
           <p className="text-sm text-neutral-600 max-w-md mx-auto leading-relaxed">
-            Your seat reservation and batch onboarding information for{" "}
-            <strong>{selectedSlot.courseName} ({selectedSlot.level})</strong> have been confirmed. We've sent details to{" "}
-            <span className="text-[#5B32D6] font-semibold">{email}</span>.
+            Your seat reservation details for{" "}
+            <strong>{selectedSlot.courseName} ({selectedSlot.level})</strong> are ready to send on WhatsApp ({WHATSAPP_DISPLAY_NUMBER}).
           </p>
           <div className="p-4 rounded-2xl bg-[#F7F7F9] max-w-sm mx-auto text-left text-xs space-y-1 text-neutral-700">
             <div><strong>Schedule:</strong> {selectedSlot.days} ({selectedSlot.time} IST)</div>
             <div><strong>Batch:</strong> {selectedSlot.level}</div>
             <div><strong>Educator:</strong> Parvesh Kumar (Prime Commerce Hub)</div>
           </div>
-          <div className="pt-4">
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href={whatsappUrl || buildWhatsAppUrl("Hello Parvesh Sir, I want to reserve a seat.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Send on WhatsApp</span>
+            </a>
             <Button variant="purple" onClick={handleReset}>
               Done
             </Button>
@@ -147,6 +180,19 @@ export function BookingModal({
 
             <div>
               <label className="block text-xs font-bold text-neutral-700 mb-1.5 uppercase tracking-wider">
+                Phone / WhatsApp Number (Optional)
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+                className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#5B32D6] text-sm text-[#16141B]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 mb-1.5 uppercase tracking-wider">
                 Your Academic Goals or Current Topic (Optional)
               </label>
               <textarea
@@ -167,8 +213,8 @@ export function BookingModal({
             >
               Cancel
             </button>
-            <Button variant="purple" size="md">
-              {isSubmitting ? "Reserving..." : "Confirm Seat Reservation"}
+            <Button type="submit" variant="purple" size="md">
+              {isSubmitting ? "Opening WhatsApp..." : "Confirm & Send on WhatsApp"}
             </Button>
           </div>
         </form>

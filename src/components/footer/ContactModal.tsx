@@ -3,8 +3,13 @@
 import React, { useState } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, MessageCircle } from "lucide-react";
 import confetti from "canvas-confetti";
+import {
+  buildWhatsAppUrl,
+  openWhatsAppWithMessage,
+  WHATSAPP_DISPLAY_NUMBER,
+} from "@/lib/whatsapp/links";
 
 interface ContactModalProps {
   isOpen: boolean;
@@ -14,15 +19,35 @@ interface ContactModalProps {
 export function ContactModal({ isOpen, onClose }: ContactModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [level, setLevel] = useState("Class 12 Commerce");
   const [goal, setGoal] = useState("Class 12 Board Excellence");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState<string>("");
+
+  const buildEnquiryText = () =>
+    [
+      "Hello Parvesh Sir, I have a new student enquiry from Prime Commerce Hub:",
+      "",
+      `*Name:* ${name.trim()}`,
+      `*Email:* ${email.trim()}`,
+      phone.trim() ? `*Phone:* ${phone.trim()}` : null,
+      `*Current Class:* ${level}`,
+      `*Focus Area:* ${goal}`,
+      message.trim() ? `*Message:* ${message.trim()}` : null,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !email) return;
+
+    const enquiryText = buildEnquiryText();
+    const url = openWhatsAppWithMessage(enquiryText);
+    setWhatsappUrl(url);
 
     setIsSubmitting(true);
     setTimeout(() => {
@@ -37,14 +62,16 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
       } catch {
         // Safe fallback
       }
-    }, 700);
+    }, 300);
   };
 
   const handleReset = () => {
     setIsSuccess(false);
     setName("");
     setEmail("");
+    setPhone("");
     setMessage("");
+    setWhatsappUrl("");
     onClose();
   };
 
@@ -64,10 +91,18 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
             Thank you, {name}!
           </h4>
           <p className="text-sm text-neutral-600 max-w-md mx-auto leading-relaxed">
-            We’ve received your inquiry and will personally review your academic goals. Expect a response at{" "}
-            <span className="text-[#5B32D6] font-semibold">{email}</span> within 24 hours.
+            Your enquiry details are ready on WhatsApp ({WHATSAPP_DISPLAY_NUMBER}). If WhatsApp did not open automatically, click below to send your message directly.
           </p>
-          <div className="pt-4">
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href={whatsappUrl || buildWhatsAppUrl("Hello Parvesh Sir, I have an enquiry from Prime Commerce Hub.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Send on WhatsApp</span>
+            </a>
             <Button variant="purple" onClick={handleReset}>
               Close
             </Button>
@@ -76,11 +111,33 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <p className="text-xs text-neutral-500 pb-1">
-            Fill out this quick form or reach out directly at{" "}
+            Fill out this quick form to send your details directly on WhatsApp (
+            <a
+              href={buildWhatsAppUrl("Hello Parvesh Sir, I have an enquiry from Prime Commerce Hub.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-emerald-700 font-semibold underline"
+            >
+              {WHATSAPP_DISPLAY_NUMBER}
+            </a>
+            ) or email{" "}
             <a href="mailto:parveshdhiman1900@gmail.com" className="text-[#5B32D6] font-semibold underline">
               parveshdhiman1900@gmail.com
             </a>.
           </p>
+
+          <div>
+            <label className="block text-xs font-bold text-neutral-700 mb-1.5 uppercase tracking-wider">
+              Phone / WhatsApp Number (Optional)
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#5B32D6] text-sm text-[#16141B]"
+            />
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -110,6 +167,19 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
                 className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#5B32D6] text-sm text-[#16141B]"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-neutral-700 mb-1.5 uppercase tracking-wider">
+              Phone / WhatsApp Number (Optional)
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#5B32D6] text-sm text-[#16141B]"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -169,8 +239,8 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
             >
               Cancel
             </button>
-            <Button variant="purple" size="md">
-              {isSubmitting ? "Sending..." : "Send Message to Parvesh Sir"}
+            <Button type="submit" variant="purple" size="md">
+              {isSubmitting ? "Opening WhatsApp..." : "Send on WhatsApp"}
             </Button>
           </div>
         </form>

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { buildWhatsAppUrl, WHATSAPP_DISPLAY_NUMBER } from "@/lib/whatsapp/links";
 
 interface CtaAndFooterProps {
   onOpenContact?: () => void;
@@ -112,6 +113,15 @@ export function CtaAndFooter({ onOpenContact, hideCtaBanner = false }: CtaAndFoo
                 className="text-xl sm:text-2xl lg:text-[26px] xl:text-[30px] font-extrabold text-white hover:text-[#FDE047] transition-colors whitespace-nowrap tracking-tight block"
               >
                 parveshdhiman1900@gmail.com
+              </a>
+
+              <a
+                href={buildWhatsAppUrl("Hello Parvesh Sir, I have an enquiry from Prime Commerce Hub.")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xl sm:text-2xl font-bold text-emerald-400 hover:text-emerald-300 transition-colors tracking-tight flex items-center gap-2.5"
+              >
+                <span>WhatsApp: {WHATSAPP_DISPLAY_NUMBER}</span>
               </a>
 
               <Link
